@@ -47,7 +47,16 @@ function classifyLead(requirement) {
 router.post('/', async (req, res) => {
   try {
     const { name, email, phone, company, requirement } = req.body;
+    console.log('[lead:create] Incoming lead submission', {
+      name,
+      email,
+      phone,
+      company: company || '',
+      requirementLength: requirement ? requirement.length : 0,
+    });
+
     if (!name || !email || !phone || !requirement) {
+      console.warn('[lead:create] Validation failed for incoming submission');
       return res.status(400).json({ error: 'Name, email, phone, and requirement are required.' });
     }
 
@@ -61,6 +70,12 @@ router.post('/', async (req, res) => {
       trackingId,
       aiCategory: category,
       aiPriority: priority,
+    });
+    console.log('[lead:create] Lead saved to database', {
+      leadId: lead._id.toString(),
+      trackingId,
+      category,
+      priority,
     });
 
     // Build tracking URLs
@@ -123,15 +138,38 @@ router.post('/', async (req, res) => {
 
     // Send email
     try {
+      console.log('[lead:email] Attempting email send', {
+        leadId: lead._id.toString(),
+        to: email,
+        emailUserConfigured: Boolean(process.env.EMAIL_USER),
+        emailPassConfigured: Boolean(process.env.EMAIL_PASS),
+      });
+
       await transporter.sendMail({
         from: `"LeadTracker" <${process.env.EMAIL_USER}>`,
         to: email,
         subject: `Hi ${name}, we received your inquiry!`,
         html: emailHtml,
       });
+
+      console.log('[lead:email] Email sent successfully', {
+        leadId: lead._id.toString(),
+        to: email,
+      });
+
       await Lead.findByIdAndUpdate(lead._id, { emailSent: true, emailSentAt: new Date() });
+      console.log('[lead:email] Lead marked as emailSent', {
+        leadId: lead._id.toString(),
+      });
     } catch (mailErr) {
-      console.error('Email sending failed:', mailErr.message);
+      console.error('[lead:email] Email sending failed', {
+        leadId: lead._id.toString(),
+        to: email,
+        message: mailErr.message,
+        code: mailErr.code || null,
+        command: mailErr.command || null,
+        response: mailErr.response || null,
+      });
       // Don't fail the whole request if mail fails
     }
 
